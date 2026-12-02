@@ -23,7 +23,7 @@ import type { Property } from './types'
  * @property {number} [max] - Maximum price filter (inclusive)
  * @property {number} [page] - Page number for pagination (1-based, defaults to 1)
  * @property {number} [limit] - Number of items per page (defaults to 9)
- * @property {string} [sortBy] - Field to sort by (sqft, price, id, title - defaults to title)
+ * @property {string} [sortBy] - Field to sort by (sqft, price, id, title); omit to keep the CMS order
  * @property {string} [sortOrder] - Sort direction (asc, desc - defaults to asc)
  */
 export type ListParams = {
@@ -90,17 +90,16 @@ export function applyFiltersAndSort(items: Property[], params: ListParams = {}) 
   if (params.min) out = out.filter(p => parseInt(p.price) >= params.min!)
   if (params.max) out = out.filter(p => parseInt(p.price) <= params.max!)
 
-  // Sorting logic - supports multiple fields with ascending/descending order.
-  // Defaults to a natural sort on `title` ascending. This is deliberate: the
-  // database `id` does NOT track the plan/lot number (a plan numbered lower
-  // can easily have been created in the CMS after one numbered higher), so
-  // sorting by `id` still left the listing out of sequence. `sqft desc` (the
-  // old default) was worse still — it silently overrode the CMS's intended
-  // order with "biggest house first". Sorting the title itself with
-  // `numeric: true` compares embedded numbers numerically ("Plan 2" before
-  // "Plan 10", not after) and reliably reproduces the CMS's Plan 1, 2, 3 ...
-  // 31, 32, 33 ordering regardless of insertion order.
-  const sortBy = params.sortBy || 'title'
+  // With no explicit sortBy, keep the order the CMS returned: the API already
+  // sorts by each plan's "order" field, which admins set to arrange the page.
+  // Re-sorting here (by title, sqft, ...) silently overrode that arrangement.
+  if (!params.sortBy) {
+    const page = params.page || 1
+    const limit = params.limit || 9
+    return out.slice((page - 1) * limit, page * limit)
+  }
+
+  const sortBy = params.sortBy
   const sortOrder = params.sortOrder || 'asc'
 
   // Collapse stray repeated whitespace (e.g. a CMS entry typed as "PNE PLAN  7"
